@@ -21,6 +21,20 @@ namespace MVZ2.Scenes
             // 平台原生面板改为「玩家点击输入框」时才拉起，见 OnRequestPlatformInputCallback。
             SubscribePlatformInput();
             ShowDialogInternal(string.Empty);
+
+            // 极端情况：对话框怎么都显示不出来（层级/资源问题）。
+            // 这时不能让玩家面对一个空白名字，直接落一个默认名字继续。
+            if (!gameObject.activeInHierarchy)
+            {
+                var fallback = "玩家" + (main.SaveManager.GetCurrentUserIndex() + 1);
+                Debug.LogError($"[NameInput] 对话框不可见，改用默认名字继续：{fallback}");
+                var pending = tcs;
+                tcs = null;
+                inputNameType = InputNameType.None;
+                pending?.TrySetResult(fallback);
+                return pending != null ? pending.Task : Task.FromResult(fallback);
+            }
+
             // 新玩家（没有存档）进游戏必须先起名，若玩家没输入就一直等下去，
             // 表现就是「卡在加载」。这里给初始起名加超时兜底，超时后用默认名字继续，
             // 玩家之后可以在「用户管理」里改名。
@@ -83,6 +97,12 @@ namespace MVZ2.Scenes
         /// <summary>打开 Builda 平台原生输入面板；不可用时返回 false，由调用方回落到自绘对话框。</summary>
         private bool TryOpenPlatformPanel(string defaultValue)
         {
+            // 先校验是否真的在 Builda 宿主里，不在就完全不要碰 SDK，直接用游戏内对话框。
+            if (!BuildaEnv.Available)
+            {
+                Debug.Log("[NameInput] 当前不在 Builda 宿主环境，使用游戏内对话框");
+                return false;
+            }
             if (platformPanelOpening)
                 return true;
             platformPanelOpening = true;
@@ -153,9 +173,34 @@ namespace MVZ2.Scenes
             gameObject.SetActive(true);
             if (ui != null && ui.gameObject != gameObject)
                 ui.gameObject.SetActive(true);
-            ui.ResetPosition();
-            ui.ClearContent();
-            ui.SetErrorMessage(error);
+
+            // 只 SetActive 自己是没用的：只要父级里有一层是关闭的，整条分支都不可见，
+            // 表现就是「对话框根本没出现」。这里逐级把父物体也打开。
+            var activated = new System.Collections.Generic.List<string>();
+            var t = transform;
+            while (t != null)
+            {
+                if (!t.gameObject.activeSelf && t.gameObject != gameObject)
+                {
+                    t.gameObject.SetActive(true);
+                    activated.Add(t.name);
+                }
+                t = t.parent;
+            }
+            if (activated.Count > 0)
+                Debug.Log("[NameInput] 已激活父物体：" + string.Join(" > ", activated));
+
+            if (ui != null)
+            {
+                ui.ResetPosition();
+                ui.ClearContent();
+                ui.SetErrorMessage(error);
+            }
+            else
+            {
+                Debug.LogError("[NameInput] ui 引用为空，无法显示命名对话框");
+            }
+            Debug.Log($"[NameInput] 显示对话框 type={inputNameType} visible={gameObject.activeInHierarchy}");
         }
         private void OnConfirmCallback(string value)
         {

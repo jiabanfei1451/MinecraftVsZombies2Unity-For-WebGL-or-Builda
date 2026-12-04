@@ -25,6 +25,9 @@ namespace MVZ2
             {
                 Builda.BuildaSDK.RuntimeReady(r =>
                 {
+                    // 用 ready 的结果判定是否真的在 Builda 宿主里。
+                    // 本地浏览器没有 builda-sdk.js 时会走到下面的 catch，Available 保持 false。
+                    BuildaEnv.SetAvailable(r.Ok);
                     if (!r.Ok)
                         Debug.LogWarning("Builda RuntimeReady failed: " + (r.Error != null ? r.Error.Code + " " + r.Error.Message : "unknown"));
                 });

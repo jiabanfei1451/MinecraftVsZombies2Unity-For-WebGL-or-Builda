@@ -161,6 +161,11 @@ namespace Builda
 #if UNITY_WEBGL && !UNITY_EDITOR
             EnsureInit();
             IntPtr ptr = BuildaCallSync(path, BuildaJson.Serialize(args ?? Array.Empty<object>()));
+            // JS 侧内存不足时会返回 0（不再抛异常熔断 Unity），这里按失败处理，不要让空指针传进 Parse。
+            if (ptr == IntPtr.Zero)
+            {
+                return BuildaResult.Parse("{\"ok\":false,\"error\":{\"code\":\"JS_ERROR\",\"message\":\"out of memory\"}}");
+            }
             try
             {
                 return BuildaResult.Parse(Marshal.PtrToStringUTF8(ptr));

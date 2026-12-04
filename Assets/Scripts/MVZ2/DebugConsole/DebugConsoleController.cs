@@ -17,6 +17,9 @@ namespace MVZ2.DebugConsole
         /// </summary>
         private bool TryOpenPlatformInput()
         {
+            // 不在 Builda 宿主里就直接用游戏内输入框，别去调不存在的 SDK。
+            if (!BuildaEnv.Available)
+                return false;
             if (platformInputOpening)
                 return true;
             platformInputOpening = true;

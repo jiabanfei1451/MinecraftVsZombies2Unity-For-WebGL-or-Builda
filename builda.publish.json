@@ -1,0 +1,28 @@
+{
+    "tagline":  "Minecraft-themed lane defense against endless zombie waves. v0.7.3",
+    "desc":  "A Minecraft-themed lane defense game: gather resources, place defenders, and stop each wave of zombies. WebGL port of the classic fan game.",
+    "coverKind":  "palette",
+    "minChromeMajor":  88,
+    "title":  "Minecraft Vs Zombies 2",
+    "orientation":  "landscape",
+    "tags":  [
+                 "unity"
+             ],
+    "category":  "tower",
+    "engine":  "unity",
+    "coverPalette":  "ember",
+    "minIOSMajor":  15,
+    "languages":  [
+                      "zh",
+                      "en"
+                  ],
+    "buildEntry":  "index.html",
+    "bundleSize":  142223144,
+    "buildSize":  151659416,
+    "bundleUrl":  "https://builda-godot-play.poni.fun/cysj2/release/bundles/b35e4427f7e5fe383680cea3f4cd9704.zip",
+    "bundleEntry":  "index.html",
+    "buildPrefix":  "builds/b35e4427f7e5fe383680cea3f4cd9704",
+    "bundleVersion":  "b35e4427f7e5fe383680cea3f4cd9704",
+    "bundleMd5":  "402734574f82469f6e27b3f57b6bdeb9",
+    "sdkVersion":  "0.9.6"
+}

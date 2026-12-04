@@ -134,13 +134,23 @@ var BuildaMicLib = {
   },
 
   // 返回堆上 UTF-8 指针，C# 侧读取后必须调 BuildaFree（Builda.jslib）释放。
+  // 【止血补丁】每帧调用，内存紧张时 _malloc 会抛异常并被 Unity 主循环当成致命错误熔断游戏，
+  // 这里失败一律返回 0，C# 侧（BuildaMic.Update）已把空指针当作「本帧没有数据」处理。
   BuildaMicStatus: function () {
-    var st = BuildaMicGlue.ensure();
-    var json = JSON.stringify({ phase: st.phase, error: st.error, micState: st.micState, features: st.features });
-    var len = lengthBytesUTF8(json) + 1;
-    var ptr = _malloc(len);
-    stringToUTF8(json, ptr, len);
-    return ptr;
+    try {
+      var st = BuildaMicGlue.ensure();
+      var json = JSON.stringify({ phase: st.phase, error: st.error, micState: st.micState, features: st.features });
+      var len = lengthBytesUTF8(json) + 1;
+      var ptr = _malloc(len);
+      if (!ptr) {
+        return 0;
+      }
+      stringToUTF8(json, ptr, len);
+      return ptr;
+    } catch (e) {
+      console.warn("[BuildaMic] status 读取失败（内存不足），已降级：", e);
+      return 0;
+    }
   }
 };
 

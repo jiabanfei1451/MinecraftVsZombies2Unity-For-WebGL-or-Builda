@@ -32,11 +32,22 @@ var BuildaBridgeLib = {
       return JSON.stringify({ ok: true, data: value === undefined ? null : value });
     },
 
+    // 【止血补丁】Unity 的 _JS_CallAsLongAsNoExceptionsSeen 会把主循环里任何未捕获 JS 异常
+    // 当成致命错误（ExceptionsSeen=1 后熔断整个游戏）。内存紧张时 _malloc 是直接抛的，
+    // 所以这里所有堆分配都必须降级成「返回 0 / 跳过回调」，绝不能让异常冒泡进 wasm。
     toHeap: function (str) {
-      var len = lengthBytesUTF8(str) + 1;
-      var ptr = _malloc(len);
-      stringToUTF8(str, ptr, len);
-      return ptr;
+      try {
+        var len = lengthBytesUTF8(str) + 1;
+        var ptr = _malloc(len);
+        if (!ptr) {
+          return 0;
+        }
+        stringToUTF8(str, ptr, len);
+        return ptr;
+      } catch (e) {
+        console.warn("[BuildaBridge] toHeap 分配失败（内存不足），已降级：", e);
+        return 0;
+      }
     },
 
     deliver: function (requestId, json) {
@@ -44,6 +55,11 @@ var BuildaBridgeLib = {
         return;
       }
       var ptr = BuildaBridge.toHeap(json);
+      if (!ptr) {
+        // 分不到堆就放弃这次回调：C# 侧等不到结果，但进程不会被熔断。
+        console.warn("[BuildaBridge] deliver 跳过：堆分配失败");
+        return;
+      }
       {{{ makeDynCall('vii', 'BuildaBridge.callback') }}}(requestId, ptr);
       _free(ptr);
     },
@@ -55,7 +71,16 @@ var BuildaBridgeLib = {
         return;
       }
       var namePtr = BuildaBridge.toHeap(name);
+      if (!namePtr) {
+        console.warn("[BuildaBridge] deliverEvent 跳过：堆分配失败");
+        return;
+      }
       var jsonPtr = BuildaBridge.toHeap(json);
+      if (!jsonPtr) {
+        _free(namePtr);
+        console.warn("[BuildaBridge] deliverEvent 跳过：堆分配失败");
+        return;
+      }
       {{{ makeDynCall('vii', 'BuildaBridge.eventCallback') }}}(namePtr, jsonPtr);
       _free(jsonPtr);
       _free(namePtr);

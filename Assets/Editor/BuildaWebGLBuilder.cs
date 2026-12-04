@@ -154,6 +154,34 @@ public static class BuildaWebGLBuilder
         // 但不会自动触发 Addressables 的 Content Build——必须显式调用。
         BuildAddressablesContent();
 
+        // ---- 内容必须真正进包 ----
+        // 因为上面把 Addressables 设成 DoNotBuildWithPlayer，Unity 的 PlayerBuildProcessor
+        // 不会再把内容同步到 StreamingAssets。历史上 "SBP ErrorError"（ILPP/Burst 掉线导致
+        // CompilePlayerScripts 失败）也会静默返回一句 Error 就继续，最后打出 15MB 空壳包。
+        // 这里显式：校验内容构建产物 -> 同步到 Assets/StreamingAssets/aa/WebGL -> 再次校验数量。
+        string aaBuildDir = System.IO.Path.Combine("Library", "com.unity.addressables", "aa", "WebGL");
+        string aaStreamDir = System.IO.Path.Combine("Assets", "StreamingAssets", "aa", "WebGL");
+        int bundleCount = System.IO.Directory.Exists(aaBuildDir)
+            ? System.IO.Directory.GetFiles(aaBuildDir, "*.bundle", System.IO.SearchOption.AllDirectories).Length
+            : 0;
+        if (bundleCount == 0)
+        {
+            Debug.LogError("BUILD ABORTED: Addressables 内容构建未产出任何 .bundle（" + aaBuildDir + "），终止出包。");
+            EditorApplication.Exit(2);
+            return;
+        }
+        if (System.IO.Directory.Exists(aaStreamDir)) System.IO.Directory.Delete(aaStreamDir, true);
+        CopyDirectory(aaBuildDir, aaStreamDir);
+        AssetDatabase.Refresh();
+        int copiedCount = System.IO.Directory.GetFiles(aaStreamDir, "*.bundle", System.IO.SearchOption.AllDirectories).Length;
+        if (copiedCount != bundleCount)
+        {
+            Debug.LogError("BUILD ABORTED: 分包同步不完整 " + copiedCount + "/" + bundleCount + "，终止出包。");
+            EditorApplication.Exit(2);
+            return;
+        }
+        Debug.Log("ADDRESSABLES: bundles synced to StreamingAssets = " + copiedCount);
+
         BuildReport report = BuildPipeline.BuildPlayer(opts);
         BuildSummary summary = report.summary;
         if (summary.result == BuildResult.Succeeded)
@@ -161,6 +189,14 @@ public static class BuildaWebGLBuilder
             // 平台审核会按产物里的 URL 判定违规，构建后统一清理 Unity 生成脚本中的外部链接。
             try { SanitizeLoaderJs(outputPath); }
             catch (Exception e) { Debug.LogWarning("SANITIZE failed: " + e); }
+            // 构建完成后清掉临时同步进 Assets 的分包，避免它们被误提交进仓库
+            try
+            {
+                if (System.IO.Directory.Exists("Assets/StreamingAssets")) System.IO.Directory.Delete("Assets/StreamingAssets", true);
+                string meta = "Assets/StreamingAssets.meta";
+                if (System.IO.File.Exists(meta)) System.IO.File.Delete(meta);
+            }
+            catch (Exception e) { Debug.LogWarning("CLEANUP StreamingAssets failed: " + e); }
             Debug.Log("BUILD SUCCESS: " + summary.totalSize + " bytes");
             EditorApplication.Exit(0);
         }
@@ -169,6 +205,18 @@ public static class BuildaWebGLBuilder
             Debug.LogError("BUILD FAILED: " + summary.result);
             EditorApplication.Exit(1);
         }
+    }
+
+    /// <summary>
+    /// 递归复制目录（构建期把 Addressables 内容同步进 StreamingAssets 用）。
+    /// </summary>
+    static void CopyDirectory(string src, string dst)
+    {
+        System.IO.Directory.CreateDirectory(dst);
+        foreach (var file in System.IO.Directory.GetFiles(src))
+            System.IO.File.Copy(file, System.IO.Path.Combine(dst, System.IO.Path.GetFileName(file)), true);
+        foreach (var dir in System.IO.Directory.GetDirectories(src))
+            CopyDirectory(dir, System.IO.Path.Combine(dst, System.IO.Path.GetFileName(dir)));
     }
 
     /// <summary>
